@@ -38,6 +38,7 @@ object Playout {
     var startOnePlayProgramItem: Int? = null
     var failedBecauseOfInternetIndex: Int? = null
     var fillingForLackOfInternet = false
+    val streamRetry = org.avventomedia.app.telefyna.player.StreamRetry()
 
     // The screen currently receiving player events
     private var listener: Player.Listener? = null
