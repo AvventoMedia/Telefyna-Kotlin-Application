@@ -23,6 +23,7 @@ object Utils {
     private var lastProbeReachable = true
     private val probeStarted = java.util.concurrent.atomic.AtomicBoolean(false)
     private const val PROBE_INTERVAL_SECONDS = 10L
+    private const val STREAM_PROBE_TIMEOUT_MS = 3000 // satellite and mobile links are slow to connect
 
     @JvmStatic
     fun internetConnected(context: Context? = Monitor.instance): Boolean {
@@ -33,6 +34,49 @@ object Utils {
             }.scheduleWithFixedDelay({ lastProbeReachable = probeReachable() }, 0, PROBE_INTERVAL_SECONDS, TimeUnit.SECONDS)
         }
         return lastProbeReachable
+    }
+
+    // host:port of every stream asked about -> last result, refreshed in the background
+    private val streamHosts = java.util.concurrent.ConcurrentHashMap<Pair<String, Int>, Boolean>()
+    private val streamProber by lazy {
+        java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
+            Thread(r, "telefyna-stream-probe").apply { isDaemon = true }
+        }.also { it.scheduleWithFixedDelay({ streamHosts.keys.forEach(::probeStream) }, PROBE_INTERVAL_SECONDS, PROBE_INTERVAL_SECONDS, TimeUnit.SECONDS) }
+    }
+
+    /**
+     * Whether the server of the stream at [url] can be reached: its own host is what matters, not the wider internet
+     * (a LAN encoder needs none, and some networks block public DNS). Never blocks: a stream not probed yet, or one
+     * that can't be probed (SRT, UDP), counts as reachable and the player's own error handling decides.
+     */
+    fun streamReachable(url: String?, context: Context? = Monitor.instance): Boolean {
+        if (context != null && !hasInternetNetwork(context)) return false
+        val target = streamHost(url) ?: return true
+        if (streamHosts.putIfAbsent(target, true) == null) streamProber.execute { probeStream(target) }
+        return streamHosts[target] ?: true
+    }
+
+    /** Host and TCP port of [url]; null when it has none to probe. */
+    internal fun streamHost(url: String?): Pair<String, Int>? {
+        val uri = runCatching { java.net.URI(url.orEmpty().trim()) }.getOrNull() ?: return null
+        val host = uri.host ?: return null
+        val port = when (uri.scheme?.lowercase()) {
+            "http" -> 80
+            "https", "rtmps" -> 443
+            "rtmp" -> 1935
+            "rtsp" -> 554
+            else -> return null
+        }
+        return Pair(host, if (uri.port > 0) uri.port else port)
+    }
+
+    private fun probeStream(target: Pair<String, Int>) {
+        streamHosts[target] = try {
+            java.net.Socket().use { it.connect(java.net.InetSocketAddress(target.first, target.second), STREAM_PROBE_TIMEOUT_MS) }
+            true
+        } catch (e: Exception) {
+            false
+        }
     }
 
     private fun hasInternetNetwork(context: Context): Boolean {
