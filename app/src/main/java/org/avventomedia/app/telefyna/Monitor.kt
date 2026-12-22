@@ -769,7 +769,31 @@ class Monitor : AppCompatActivity(), PlayerNotificationManager.NotificationListe
 
     @RequiresApi(Build.VERSION_CODES.O)
     @Synchronized
-    fun switchNow(index: Int, isCurrentSlot: Boolean, context: Context) {
+    fun switchNow(index: Int, isCurrentSlot: Boolean, context: Context) = switchNow(index, isCurrentSlot, context, false)
+
+    // The one pending "wait for the internet" of an online playlist; any real switch to something else cancels it,
+    // otherwise it would put fillers over a programme that started in the meantime
+    private var offlineWait: Job? = null
+    private var offlineWaitIndex: Int? = null
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun retryOnlineAfterWait(isCurrentSlot: Boolean, context: Context) {
+        val index = offlineWaitIndex ?: return
+        offlineWait = null
+        // The stream was marked as playing when the wait began, though the previous programme is still on air: forget
+        // that, or the retry is taken for "already playing"
+        nowPlayingIndex = null
+        try {
+            switchNow(index, isCurrentSlot, context, true)
+        } catch (e: Exception) {
+            e.message?.let { Logger.log(AuditLog.Event.PLAYLIST_ERROR, it) }
+            switchNow(getSecondDefaultIndex(), isCurrentSlot, context)
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    @Synchronized
+    private fun switchNow(index: Int, isCurrentSlot: Boolean, context: Context, retryAfterOffline: Boolean) {
         val playlist = playlistByIndex[index]
         // Use the static Gson instance to reduce object creation
         Logger.log(AuditLog.Event.PLAYLIST, getPlayingAtIndexLabel(index), gson.toJson(playlist))
@@ -781,6 +805,13 @@ class Monitor : AppCompatActivity(), PlayerNotificationManager.NotificationListe
         }
 
         if (!samePlaylistPlaying(index) || playTheSame(index)) { // Leave current program to proceed if it's the same being loaded
+            offlineWait?.cancel()
+            offlineWait = null
+            if (index != getSecondDefaultIndex()) {
+                // A new programme: an earlier stream that failed must not come back outside its slot
+                fillingForLackOfInternet = false
+                failedBecauseOfInternetIndex = null
+            }
             // Setup objects; skip playlist with nothing to play
             nowPlayingIndex = index
             currentPlaylist = playlist
@@ -791,20 +822,16 @@ class Monitor : AppCompatActivity(), PlayerNotificationManager.NotificationListe
 
             if (currentPlaylist!!.type == Playlist.Type.ONLINE && !Utils.internetConnected() && secondDefaultIndex != nowPlayingIndex) {
                 (configuration?.wait)?.times(1000L)?.let {
-                    instance?.handler?.removeCallbacksAndMessages(null) // Cleanup before scheduling delay
-                    lifecycleScope.launch {
-                        delay(it)
-                        if (Utils.internetConnected()) {
-                            try {
-                                switchNow(index, isCurrentSlot, context)
-                            } catch (e: Exception) {
-                                e.message?.let { it1 -> Logger.log(AuditLog.Event.PLAYLIST_ERROR, it1) }
-                                switchNow(getSecondDefaultIndex(), isCurrentSlot, context)
-                            }
-                        } else {
-                            fillingForLackOfInternet = true
-                            failedBecauseOfInternetIndex = nowPlayingIndex
-                            switchNow(getSecondDefaultIndex(), isCurrentSlot, context)
+                    if (retryAfterOffline) {
+                        // Still offline after the wait: fillers now, KeepOnAir returns to the stream once it is back
+                        fillingForLackOfInternet = true
+                        failedBecauseOfInternetIndex = index
+                        switchNow(secondDefaultIndex, isCurrentSlot, context)
+                    } else {
+                        offlineWaitIndex = index
+                        offlineWait = lifecycleScope.launch {
+                            delay(it)
+                            retryOnlineAfterWait(isCurrentSlot, context)
                         }
                     }
                 }
@@ -1019,6 +1046,7 @@ class Monitor : AppCompatActivity(), PlayerNotificationManager.NotificationListe
             }
         } else {
             // Already playing this playlist. Just update reference to apply any graphics/config changes
+            if (offlineWait != null) offlineWaitIndex = index // its position can change when the schedule is rebuilt
             nowPlayingIndex = index
             currentPlaylist = playlist
             triggerGraphics(player?.currentPosition ?: 0L)
