@@ -820,7 +820,7 @@ class Monitor : AppCompatActivity(), PlayerNotificationManager.NotificationListe
             val firstDefaultIndex = getFirstDefaultIndex()
             val secondDefaultIndex = getSecondDefaultIndex()
 
-            if (currentPlaylist!!.type == Playlist.Type.ONLINE && !Utils.internetConnected() && secondDefaultIndex != nowPlayingIndex) {
+            if (currentPlaylist!!.type == Playlist.Type.ONLINE && !Utils.streamReachable(currentPlaylist!!.urlOrFolder) && secondDefaultIndex != nowPlayingIndex) {
                 (configuration?.wait)?.times(1000L)?.let {
                     if (retryAfterOffline) {
                         // Still offline after the wait: fillers now, KeepOnAir returns to the stream once it is back
@@ -837,7 +837,7 @@ class Monitor : AppCompatActivity(), PlayerNotificationManager.NotificationListe
                 }
             } else {
                 keepBroadcasting()
-                if (secondDefaultIndex == nowPlayingIndex && (currentPlaylist!!.type == Playlist.Type.ONLINE && !Utils.internetConnected() || currentPlaylist!!.type != Playlist.Type.ONLINE && programItems.isEmpty())) {
+                if (secondDefaultIndex == nowPlayingIndex && (currentPlaylist!!.type == Playlist.Type.ONLINE && !Utils.streamReachable(currentPlaylist!!.urlOrFolder) || currentPlaylist!!.type != Playlist.Type.ONLINE && programItems.isEmpty())) {
                     Logger.log(AuditLog.Event.EMPTY_FILLERS)
                     switchNow(firstDefaultIndex, isCurrentSlot, context)
                     return
@@ -1068,7 +1068,7 @@ class Monitor : AppCompatActivity(), PlayerNotificationManager.NotificationListe
             return
         }
         Logger.log(AuditLog.Event.SLOT_PREROLL, playlist.name ?: "", delay)
-        if (playlist.type == Playlist.Type.ONLINE && Utils.internetConnected()) {
+        if (playlist.type == Playlist.Type.ONLINE && Utils.streamReachable(playlist.urlOrFolder)) {
             // Connect and buffer the stream now, so it starts on the second instead of 5-8 s later
             playlist.urlOrFolder?.trim()?.takeIf { it.isNotEmpty() }?.let { url ->
                 Playout.livePreloader?.preload(MediaItem.Builder().setUri(url).setMediaId(url).setTag(index).build(),
@@ -1228,7 +1228,7 @@ class Monitor : AppCompatActivity(), PlayerNotificationManager.NotificationListe
         if (upcomingProgramItems != null || (player?.mediaItemCount ?: 0) > programItems.size) return
         var nextIndex = getSecondDefaultIndex()
         var next = playlistByIndex.getOrNull(nextIndex) ?: return
-        var items = if (next.type == Playlist.Type.ONLINE && !Utils.internetConnected()) emptyList() else maintenance?.retrievePrograms(next).orEmpty()
+        var items = if (next.type == Playlist.Type.ONLINE && !Utils.streamReachable(next.urlOrFolder)) emptyList() else maintenance?.retrievePrograms(next).orEmpty()
         if (items.isEmpty()) {
             nextIndex = getFirstDefaultIndex()
             next = playlistByIndex.getOrNull(nextIndex) ?: return
@@ -2122,7 +2122,7 @@ class Monitor : AppCompatActivity(), PlayerNotificationManager.NotificationListe
                     if (nowPlayingIndex == getSecondDefaultIndex() &&
                         fillingForLackOfInternet &&
                         failedIndex != null &&
-                        Utils.internetConnected()) {
+                        Utils.streamReachable(playlistByIndex.getOrNull(failedIndex)?.urlOrFolder)) {
                         fillingForLackOfInternet = false
                         failedBecauseOfInternetIndex = null
                         Logger.log(AuditLog.Event.INTERNET_RESTORED)
