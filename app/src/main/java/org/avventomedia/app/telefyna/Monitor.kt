@@ -116,6 +116,8 @@ class Monitor : AppCompatActivity(), PlayerNotificationManager.NotificationListe
         private val possibleExtensions = listOf("webp", "png", "jpg", "gif")
         private const val RESUME_SAVE_INTERVAL = 15_000L
         private const val RETRY_PREPARE_DELAY = 5000L
+        // A player that isn't playing is only stuck if it still isn't after this long (it may be between two items)
+        private const val STUCK_CONFIRM_DELAY = 5000L
         // PlaybackException.ERROR_CODE_IO_* (2000-2999)
         private val IO_ERROR_CODES = 2000..2999
 
@@ -1103,6 +1105,7 @@ class Monitor : AppCompatActivity(), PlayerNotificationManager.NotificationListe
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         if (isPlaying) {
             hideSlate()
+            if (currentPlaylist?.type == Playlist.Type.ONLINE) Playout.streamRetry.playing()
         }
         val playerView = getPlayerView(false)
         val current = playerView.player
@@ -1315,6 +1318,7 @@ class Monitor : AppCompatActivity(), PlayerNotificationManager.NotificationListe
             currentPlaylist?.type == Playlist.Type.ONLINE && error.errorCode in IO_ERROR_CODES -> {
                 Logger.log(AuditLog.Event.NO_INTERNET, "Failing to play program because of no internet connection")
                 failedBecauseOfInternetIndex = nowPlayingIndex
+                Playout.streamRetry.failed(currentPlaylist?.urlOrFolder, (configuration?.wait ?: 30) * 1000L)
 
                 // Fall back to fillers if the internet goes down, but only if fillers are actually installed
                 // (to prevent an infinite loop of bouncing between the online stream and empty fillers)
@@ -2089,6 +2093,23 @@ class Monitor : AppCompatActivity(), PlayerNotificationManager.NotificationListe
         maintenance?.run()
     }
 
+    @RequiresApi(Build.VERSION_CODES.O)
+    private val confirmStuck = Runnable {
+        if (player?.isPlaying != true) relaunchStuck()
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun relaunchStuck() {
+        Logger.log(AuditLog.Event.STUCK, (configuration?.wait ?: 0).toLong())
+        val index = nowPlayingIndex
+        if (index != null) {
+            switchNow(index, false, this)
+        } else {
+            // Nothing was ever put on air (e.g. config missing or unreadable): retry loading it
+            maintenance?.run()
+        }
+    }
+
     /**
      * Public entry point for the standalone KeepOnAirReceiver.
      * Contains the keepOnAir logic that was previously in the inner class receiver.
@@ -2118,7 +2139,12 @@ class Monitor : AppCompatActivity(), PlayerNotificationManager.NotificationListe
                     if (getBackupConfigFile().exists()) backupConfig(false)
                     if (getBackupConfigResetFile().exists()) backupConfig(true)
 
-                    val failedIndex = failedBecauseOfInternetIndex
+                    // Leave the fillers only for a stream that is worth trying again
+                    val failedIndex = failedBecauseOfInternetIndex?.takeIf { failed ->
+                        fillingForLackOfInternet && Playout.streamRetry.due(playlistByIndex.getOrNull(failed)?.urlOrFolder) {
+                            instance?.let { it.runOnUiThread { it.handleKeepOnAir() } }
+                        }
+                    }
                     if (nowPlayingIndex == getSecondDefaultIndex() &&
                         fillingForLackOfInternet &&
                         failedIndex != null &&
@@ -2127,15 +2153,13 @@ class Monitor : AppCompatActivity(), PlayerNotificationManager.NotificationListe
                         failedBecauseOfInternetIndex = null
                         Logger.log(AuditLog.Event.INTERNET_RESTORED)
                         switchNow(failedIndex, false, this)
-                    } else if (player == null || !player!!.isPlaying) {
-                        Logger.log(AuditLog.Event.STUCK, (configuration?.wait ?: 0).toLong())
-                        val index = nowPlayingIndex
-                        if (index != null) {
-                            switchNow(index, false, this)
-                        } else {
-                            // Nothing was ever put on air (e.g. config missing or unreadable): retry loading it
-                            maintenance?.run()
-                        }
+                    } else if (player == null || nowPlayingIndex == null) {
+                        relaunchStuck()
+                    } else if (!player!!.isPlaying) {
+                        // Skipping a bad file or loading the next one also pauses the player for a moment. Restarting
+                        // then sent the playlist back to its first programme, so look again before calling it stuck
+                        handler?.removeCallbacks(confirmStuck)
+                        handler?.postDelayed(confirmStuck, minOf(STUCK_CONFIRM_DELAY, (configuration?.wait ?: 30) * 500L))
                     }
                 }
             }
