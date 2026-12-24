@@ -69,8 +69,9 @@ class Mail(private val auditAlert: AuditAlert) {
 
                 addRecipients(Message.RecipientType.BCC, draft.bcc.toTypedArray())
                 subject = draft.subject
-                setEmailBody(receivers, draft)
             }
+            // Only now: setEmailBody writes to emailMessage, which isn't assigned until apply returns
+            setEmailBody(receivers, draft)
         }
     }
 
@@ -128,7 +129,7 @@ class Mail(private val auditAlert: AuditAlert) {
             transport.sendMessage(emailMessage, emailMessage.allRecipients)
             transport.close()
             Logger.log(AuditLog.Event.EMAIL, draft.subject, receivers.emails, "SUCCEEDED")
-        } catch (e: Exception) {
+        } catch (e: Throwable) { // also a missing class in the mail library: an email must never take the channel off air
             Logger.log(AuditLog.Event.EMAIL, draft.subject, receivers.emails, "FAILED with: ${e.message}")
         }
     }

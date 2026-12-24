@@ -17,6 +17,11 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    packaging {
+        // Both JavaMail artifacts carry the same licence files
+        resources.pickFirsts += setOf("META-INF/NOTICE.md", "META-INF/LICENSE.md")
+    }
+
     buildTypes {
         release {
             // Enable code shrinking (minification)
@@ -54,7 +59,9 @@ dependencies {
 
     implementation(libs.commons.io)
     implementation (libs.commons.lang3)
-    implementation(libs.javax.mail)
+    // The Android build of JavaMail: the desktop one needs java.awt and crashes when a mail is sent
+    implementation(libs.android.mail)
+    implementation(libs.android.activation)
 
     // added Gson
     implementation (libs.gson)

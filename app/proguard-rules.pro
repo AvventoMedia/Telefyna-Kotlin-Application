@@ -30,3 +30,10 @@
 -keep class org.avventomedia.app.telefyna.audit.Bucket { *; }
 -keep class org.avventomedia.app.telefyna.audit.ErrorStat { *; }
 -keep enum org.avventomedia.app.telefyna.audit.ReportPeriod$Kind { *; }
+
+# JavaMail loads its transports and content handlers by class name
+-keep class com.sun.mail.** { *; }
+-keep class javax.mail.** { *; }
+-keep class javax.activation.** { *; }
+-keep class com.sun.activation.** { *; }
+-dontwarn com.sun.mail.**
