@@ -2,9 +2,9 @@ name: Telefyna Unit Tests
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "commercial" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "commercial" ]
 
 jobs:
   test:
