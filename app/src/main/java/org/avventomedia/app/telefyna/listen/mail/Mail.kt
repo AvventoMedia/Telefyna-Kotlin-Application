@@ -141,13 +141,11 @@ class Mail(private val auditAlert: AuditAlert) {
             val baseDraft = Draft().apply {
                 from = auditAlert.alerts.mailer!!.email.toString()
                 pass = auditAlert.alerts.mailer!!.pass.toString()
-                subject = Monitor.instance?.configuration?.let {
-                    String.format("%s %s %s Alert: %s",
-                        Logger.getToday(),
-                        it.name,
-                        auditAlert.event.getCategory(),
-                        auditAlert.event.name)
-                }.toString()
+                subject = String.format("%s %s %s Alert: %s",
+                    Logger.getToday(),
+                    EmailText.station(Monitor.instance?.configuration),
+                    auditAlert.event.getCategory(),
+                    auditAlert.event.name)
             }
 
             auditAlert.alerts.subscribers?.forEach { receivers ->
@@ -155,21 +153,13 @@ class Mail(private val auditAlert: AuditAlert) {
                 val draft = baseDraft.copy(bcc = mutableListOf())
                 when {
                     AuditLog.Event.Category.ADMIN == auditAlert.event.getCategory() -> {
-                        draft.body = Monitor.instance?.configuration?.let {
-                            String.format("Dear admin,<br><br> %s <br><br><br>This is a %s system notification, please don't respond to it.<br><br>TelefynaBot",
-                                auditAlert.message,
-                                it.name)
-                        }.toString()
+                        draft.body = EmailText.body("admin", auditAlert.message, Monitor.instance?.configuration)
                         draft.allowsAttachments = true
                         mailNow(receivers, draft)
                     }
 
                     AuditLog.Event.Category.BROADCAST == receivers.eventCategory && AuditLog.Event.Category.BROADCAST == auditAlert.event.getCategory() -> {
-                        draft.body = Monitor.instance?.configuration?.let {
-                            String.format("Dear broadcaster,<br><br> %s <br><br><br>This is a %s system notification, please don't respond to it.<br><br>TelefynaBot",
-                                auditAlert.message,
-                                it.name)
-                        }.toString()
+                        draft.body = EmailText.body("broadcaster", auditAlert.message, Monitor.instance?.configuration)
                         mailNow(receivers, draft)
                     }
                 }

@@ -72,7 +72,7 @@ Telefyna turns an Android TV box into an automated broadcast playout. It plays l
 telefyna/
 ├── config.json              # schedule and settings (from the configuration tool)
 ├── logo.png                 # station logo (png | jpg | webp | gif)
-├── slate.png                # optional "We'll be right back" artwork (png | jpg | webp | gif); built-in card otherwise
+├── slate.png                # optional "We'll be right back" artwork (png | jpg | webp | gif); otherwise a card with your logo and `slateMessage`
 ├── playlist/
 │   ├── sermons/             # one folder per playlist (urlOrFolder); subfolders allowed
 │   └── fillers/
@@ -104,6 +104,9 @@ Audit logs and control files are kept together in **`telefynaAudit/` at the root
 | `auditRetentionDays` | Days of daily audit logs to keep (default 60; `0` keeps everything) |
 | `loudnessLeveling` | `true` levels loudness between programmes, bumpers and streams (default `false`) |
 | `loudnessTargetDbfs` | Target programme level in dBFS RMS when levelling (default `-20`) |
+| `slateMessage` | Text on the built-in slate (default "We'll be right back"); not used when you supply `slate.png` |
+| `emailSignature` | Closing line(s) of alert emails (default "TelefynaBot") |
+| `reportFooter` | Replaces the Telefyna name and version on PDF reports |
 | `audioStream` | Radio stream of the programme audio to Icecast or Shoutcast; see [Audio streaming](#audio-streaming) |
 | `driveImport` | Copy new and changed files from a USB stick or SD card that has a `telefyna/` folder (default `true`); see [Remote management](#remote-management) |
 | `automationDisabled` | `true` plays only the first playlist, with no schedule |
@@ -381,7 +384,7 @@ The remaining target architecture (the cloud platform) is described in [docs/ind
 ### Commercial Platform (Future)
 Telefyna is planned to become a generic, white-label playout product sold on subscription, under the commercial side of the [dual licence](LICENSING.md). The plan is one web app, **Telefyna Cloud** (Laravel), that combines the schedule builder (today's configuration tool, with a free tier), device pairing and live status, reports, billing (mobile money, cards, invoice) and signed offline-verifiable licences. Phases, device API, data model and risks: [docs/commercial-platform-plan.md](docs/commercial-platform-plan.md).
 
-- [ ] **White-Label / De-branding:** Remove hard-coded station and organisation references; branding, slate and notification text come from config.
+- [x] **White-Label / De-branding:** Remove hard-coded station and organisation references; branding, slate and notification text come from config.
 - [ ] **Device Registration & Pairing:** Stable device ID with an on-screen pairing code claimed from the dashboard.
 - [ ] **Remote Device API:** Authenticated HTTPS channel for config push, commands (reload, restart, screenshot) and telemetry, replacing FTP file drops.
 - [ ] **Fleet Dashboard & Tracking:** Live heartbeat, now-playing, confidence thumbnails, device metrics, alerts and as-run reports per device and tenant.

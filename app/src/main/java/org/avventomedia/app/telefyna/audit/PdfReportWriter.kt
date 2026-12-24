@@ -38,7 +38,9 @@ object PdfReportWriter {
         }
 
         fun finishPage() {
-            canvas.drawText("$footer · page $pageNumber", MARGIN, HEIGHT - 20f, paint(8f, MUTED))
+            val p = paint(8f, MUTED)
+            val number = " · page $pageNumber"
+            canvas.drawText(fit(footer, p, WIDTH - 2 * MARGIN - p.measureText(number)) + number, MARGIN, HEIGHT - 20f, p)
             doc.finishPage(page)
         }
 
@@ -76,8 +78,7 @@ object PdfReportWriter {
     fun write(report: ReportData, branding: ReportBranding, out: File, toDate: Boolean) {
         val station = branding.station
         val doc = PdfDocument()
-        val version = listOfNotNull(branding.appVersion?.let { "Telefyna $it" } ?: "Telefyna", branding.configVersion?.let { "config $it" })
-            .joinToString(" · ")
+        val version = branding.credit
         val w = Writer(doc, "$version · $station · ${report.period.title}")
         val day = SimpleDateFormat("EEE d MMM yyyy", Locale.ENGLISH)
         val stamp = SimpleDateFormat("d MMM yyyy HH:mm", Locale.ENGLISH)
@@ -91,8 +92,12 @@ object PdfReportWriter {
         w.canvas.drawText("${report.period.kind.label} broadcast report — ${report.period.title}${if (toDate) " (to date)" else ""}",
             MARGIN, 56f, paint(12f, Color.WHITE))
         val lastDay = Date(minOf(report.period.end, report.coveredTo) - 1)
-        w.canvas.drawText("${day.format(Date(report.period.start))} – ${day.format(lastDay)} · generated ${stamp.format(Date())} · $version",
-            MARGIN, 76f, paint(9f, Color.WHITE))
+        val details = paint(9f, Color.WHITE)
+        // A station's own footer can be long and stays at the foot of the page; up here only the config version
+        val build = if (branding.footer.isNullOrBlank()) " · $version" else branding.configVersion?.let { " · config $it" }.orEmpty()
+        w.canvas.drawText(
+            fit("${day.format(Date(report.period.start))} – ${day.format(lastDay)} · generated ${stamp.format(Date())}$build", details, contentWidth - 140f),
+            MARGIN, 76f, details)
         w.y = 118f
 
         fun section(title: String) {

@@ -1,7 +1,7 @@
 package org.avventomedia.app.telefyna.modal
 
 /**
- * By default this is set to 3ABN TV (Telefyna)
+ * One station's configuration, read from config.json
  */
 data class Config(
     /**
@@ -23,6 +23,12 @@ data class Config(
     var audioStream: AudioStream? = null,
     // Copy new and changed files from a USB stick or SD card holding a telefyna/ folder
     var driveImport: Boolean = true,
+    // Text on the built-in slate; blank uses "We'll be right back"
+    var slateMessage: String? = null,
+    // Closing line(s) of alert emails; blank uses "TelefynaBot"
+    var emailSignature: String? = null,
+    // Replaces the Telefyna name and version on PDF reports
+    var reportFooter: String? = null,
     var alerts: Alerts? = null,
     var playlists: Array<Playlist>? = null,
     var schedules: Array<Schedule>? = null

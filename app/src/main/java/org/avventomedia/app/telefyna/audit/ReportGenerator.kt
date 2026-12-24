@@ -7,8 +7,16 @@ data class ReportBranding(
     val station: String,
     val logo: File? = null,
     val appVersion: String? = null,
-    val configVersion: String? = null
-)
+    val configVersion: String? = null,
+    val footer: String? = null
+) {
+    /** The report's credit: the station's own footer, or the Telefyna build; then the config version. */
+    val credit: String
+        get() = listOfNotNull(
+            footer?.trim()?.takeIf { it.isNotEmpty() } ?: appVersion?.let { "Telefyna $it" } ?: "Telefyna",
+            configVersion?.let { "config $it" }
+        ).joinToString(" · ")
+}
 
 /**
  * Builds broadcast reports from the daily audit logs and files them as
