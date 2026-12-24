@@ -47,14 +47,19 @@
             android:orientation="vertical">
 
             <ImageView
+                android:id="@+id/slateLogo"
                 android:layout_width="160dp"
                 android:layout_height="160dp"
                 android:contentDescription="@string/app_name"
                 android:src="@mipmap/ic_launcher_foreground" />
 
             <TextView
+                android:id="@+id/slateMessage"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:gravity="center"
+                android:paddingStart="48dp"
+                android:paddingEnd="48dp"
                 android:text="@string/slate_message"
                 android:textColor="@android:color/white"
                 android:textSize="34sp" />

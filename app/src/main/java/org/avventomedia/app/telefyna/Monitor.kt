@@ -25,6 +25,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.ImageView
+import android.widget.TextView
 import android.widget.Toast
 import android.widget.VideoView
 import androidx.activity.OnBackPressedCallback
@@ -543,9 +544,10 @@ class Monitor : AppCompatActivity(), PlayerNotificationManager.NotificationListe
             val auditDir = File(getAuditFilePath(this, ""))
             Logger.flush() // today's lines must be on disk before they are read back
             val station = configuration?.name ?: getString(R.string.app_name)
-            val logo = possibleExtensions.map { File("${getProgramsFolderPath(false)}${File.separator}logo.$it") }.firstOrNull { it.exists() }
+            val logo = stationLogoFile()
             val appVersion = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull()
-            val branding = ReportBranding(station, logo, appVersion, configuration?.version?.takeIf { it.isNotBlank() })
+            val branding = ReportBranding(station, logo, appVersion, configuration?.version?.takeIf { it.isNotBlank() },
+                configuration?.reportFooter)
             ReportGenerator.generate(auditDir, station, periods, toDate, branding = branding).forEach { file ->
                 Logger.log(AuditLog.Event.REPORT_GENERATED, file.nameWithoutExtension, file.absolutePath)
             }
@@ -553,6 +555,10 @@ class Monitor : AppCompatActivity(), PlayerNotificationManager.NotificationListe
             Logger.log(AuditLog.Event.ERROR, "Report generation failed: ${e.message}")
         }
     }
+
+    /** <telefyna>/logo.(png|jpg|webp|gif), or null when the station has none. */
+    private fun stationLogoFile(): File? =
+        possibleExtensions.map { File("${getProgramsFolderPath(false)}${File.separator}logo.$it") }.firstOrNull { it.exists() }
 
     private fun getBumperDirectory(useExternalStorage: Boolean): String {
         return "${getProgramsFolderPath(useExternalStorage)}${File.separator}bumper"
@@ -1995,7 +2001,8 @@ class Monitor : AppCompatActivity(), PlayerNotificationManager.NotificationListe
 
     /**
      * Full-screen "We'll be right back" card so viewers never get a black screen. Uses the operator's
-     * <telefyna>/slate.(png|jpg|webp|gif) when present, otherwise the built-in card.
+     * <telefyna>/slate.(png|jpg|webp|gif) when present, otherwise the built-in card with the station's logo and
+     * `slateMessage`.
      */
     fun showSlate(reason: String) {
         runOnUiThread {
@@ -2014,6 +2021,13 @@ class Monitor : AppCompatActivity(), PlayerNotificationManager.NotificationListe
                 findViewById<View>(R.id.slateDefault).visibility = View.GONE
             } else {
                 slateImage.visibility = View.GONE
+                findViewById<TextView>(R.id.slateMessage).text =
+                    configuration?.slateMessage?.takeIf { it.isNotBlank() }?.trim() ?: getString(R.string.slate_message)
+                val slateLogo: ImageView = findViewById(R.id.slateLogo)
+                val stationLogo = stationLogoFile()
+                if (stationLogo != null) loadGraphic(slateLogo, stationLogo) else slateLogo.setImageResource(R.mipmap.ic_launcher_foreground)
+                // The built-in icon has its own margin; a station logo usually fills its image
+                slateLogo.setPadding(0, 0, 0, if (stationLogo != null) (24 * resources.displayMetrics.density).toInt() else 0)
                 findViewById<View>(R.id.slateDefault).visibility = View.VISIBLE
             }
             findViewById<View>(R.id.slate).visibility = View.VISIBLE
